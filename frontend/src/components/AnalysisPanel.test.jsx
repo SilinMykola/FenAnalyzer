@@ -38,6 +38,8 @@ function makeAnalysis(overrides = {}) {
   };
 }
 
+const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
 function renderPanel(props = {}) {
   const callbacks = {
     onAskGrandmaster: vi.fn(),
@@ -147,7 +149,7 @@ describe('AnalysisPanel evaluation', () => {
     renderPanel();
 
     expect(screen.getByText('Depth: 18')).toBeInTheDocument();
-    expect(screen.getByText(`Nodes: ${(1234567).toLocaleString()}`)).toBeInTheDocument();
+    expect(screen.getByText('Nodes: 1,234,567')).toBeInTheDocument();
     expect(screen.getByText('Speed: 2500 kN/s')).toBeInTheDocument();
     expect(screen.getByText('Time: 0.49s')).toBeInTheDocument();
   });
@@ -490,6 +492,31 @@ describe('AnalysisPanel in another language', () => {
     expect(screen.getByRole('button', { name: '🤖 Спросить гроссмейстера' })).toBeInTheDocument();
     expect(screen.getByText('Глубина: 18')).toBeInTheDocument();
     expect(screen.getByText('Even position (balanced game)')).toBeInTheDocument();
+  });
+
+  it('writes numbers the way the language does, whatever the computer is set to', () => {
+    renderIn('de');
+
+    expect(screen.getByText('Knoten: 1.234.567')).toBeInTheDocument();
+  });
+
+  it('writes the notes on engine moves in Russian', () => {
+    renderIn('ru', { analysis: makeAnalysis({ fen: START_FEN }) });
+
+    expect(screen.getAllByText(/Пешка идёт на e4/)).toHaveLength(2);
+    expect(screen.getByText('Пешка идёт на d4')).toBeInTheDocument();
+    expect(screen.queryByText(/Pawn moves to/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the backend's note for a move it cannot play, like Chess960 castling", () => {
+    const chess960 = 'nrk3rb/pppppppp/8/8/8/8/PPPPPPPP/NRK3RB w GBgb - 0 1';
+    const castles = { rank: 1, move_uci: 'c1g1', move_san: 'O-O', score: '+0.20', pv_san: ['O-O'], explanation: 'Castles Kingside (O-O) to tuck king safely' };
+    const pawn = { rank: 2, move_uci: 'b2b3', move_san: 'b3', score: '+0.10', pv_san: ['b3'], explanation: 'Pawn moves to b3' };
+    renderIn('ru', { analysis: makeAnalysis({ fen: chess960, lines: [castles, pawn] }) });
+
+    expect(screen.getAllByText(/Castles Kingside/).length).toBeGreaterThan(0);
+    // The other moves of the position are still written in Russian.
+    expect(screen.getByText('Пешка идёт на b3')).toBeInTheDocument();
   });
 
   it('counts down in German while Gemini asks to wait', () => {

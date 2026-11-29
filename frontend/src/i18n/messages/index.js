@@ -11,8 +11,9 @@ import editor from './editor';
 import board from './board';
 import fen from './fen';
 import pgn from './pgn';
+import moveNote from './moveNote';
 
-const parts = [app, analysis, settings, moveLine, image, modelPicker, editor, board, fen, pgn];
+const parts = [app, analysis, settings, moveLine, image, modelPicker, editor, board, fen, pgn, moveNote];
 
 const messages = {};
 for (const part of parts) {

@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { formatCountdown } from '../hooks/useGeminiCooldown';
-import { useT } from '../i18n';
+import { useI18n } from '../i18n';
 import ModelPicker from './ModelPicker';
+import { describeMove } from '../utils/moveNote';
 
 export default function AnalysisPanel({
   analysis,
@@ -21,7 +22,9 @@ export default function AnalysisPanel({
   variationPreview,
   onPreviewVariation,
 }) {
-  const t = useT();
+  // Numbers are written the way the app's language writes them, not the
+  // computer's.
+  const { t, language } = useI18n();
   const [showKeyInput, setShowKeyInput] = useState(false);
   const [keyDraft, setKeyDraft] = useState('');
 
@@ -60,6 +63,9 @@ export default function AnalysisPanel({
   } = analysis;
 
   const bestLine = lines && lines.length > 0 ? lines[0] : null;
+  // The engine's note on a line's move, in the app's language when the
+  // move plays here, else as the backend wrote it.
+  const moveNote = (line) => describeMove(analysis.fen, line.move_uci, t) ?? line.explanation;
 
   const handleSaveKey = (e) => {
     e.preventDefault();
@@ -127,7 +133,7 @@ export default function AnalysisPanel({
               <span className="best-move-uci">({bestLine.move_uci})</span>
             </div>
             {bestLine.explanation && (
-              <span className="best-move-explanation">⚡ {bestLine.explanation}</span>
+              <span className="best-move-explanation">⚡ {moveNote(bestLine)}</span>
             )}
           </div>
         </div>
@@ -364,7 +370,7 @@ export default function AnalysisPanel({
                 <div className="line-top">
                   <span className="line-rank">#{line.rank}</span>
                   <span className="line-move">{line.move_san}</span>
-                  <span className="line-expl">{line.explanation}</span>
+                  <span className="line-expl">{moveNote(line)}</span>
                   {onCompareLine && line.rank > 1 && (
                     <button
                       type="button"
@@ -442,7 +448,7 @@ export default function AnalysisPanel({
       {stats && (
         <div className="engine-stats">
           <span>{t('analysis.stats.depth', { depth: stats.depth })}</span>
-          {stats.nodes && <span>{t('analysis.stats.nodes', { nodes: stats.nodes.toLocaleString() })}</span>}
+          {stats.nodes && <span>{t('analysis.stats.nodes', { nodes: stats.nodes.toLocaleString(language) })}</span>}
           {stats.nps && <span>{t('analysis.stats.speed', { speed: Math.round(stats.nps / 1000) })}</span>}
           {stats.time_seconds && <span>{t('analysis.stats.time', { seconds: stats.time_seconds })}</span>}
         </div>

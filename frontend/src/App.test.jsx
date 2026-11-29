@@ -2445,6 +2445,23 @@ describe('App explaining the evaluation', () => {
     expect(screen.queryByText('Level game.')).not.toBeInTheDocument();
   });
 
+  it('drops an answer that lands after the position changed', async () => {
+    const user = userEvent.setup();
+    let answer;
+    vi.mocked(getAiCommentary).mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    await renderApp();
+    await user.click(whyButton());
+
+    act(() => {
+      chessboardProps().onPieceDrop('e2', 'e4', 'wP');
+    });
+    await waitFor(() => expect(lastAnalyzedFen()).toBe(AFTER_E4));
+    await screen.findByText('Even position (balanced game)');
+    await act(async () => answer({ success: true, commentary: 'Stale explanation.' }));
+
+    expect(screen.queryByText('Stale explanation.')).not.toBeInTheDocument();
+  });
+
   it('shows a refusal and pauses like the other Gemini requests', async () => {
     const user = userEvent.setup();
     vi.mocked(getAiCommentary).mockResolvedValue({

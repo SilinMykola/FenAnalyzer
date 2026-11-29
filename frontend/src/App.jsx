@@ -123,6 +123,13 @@ function AppContent() {
   // Gemini's answer to "why is the position rated so?":
   // { status: 'idle' | 'loading' | 'done' | 'error', text, error }
   const [evalExplanation, setEvalExplanation] = useState({ status: 'idle' });
+  // Like the comparison below: a clear or a new question bumps the counter,
+  // so an answer about an earlier position is dropped.
+  const evalRequestRef = useRef(0);
+  const clearEvalExplanation = () => {
+    evalRequestRef.current += 1;
+    setEvalExplanation({ status: 'idle' });
+  };
   // Gemini's answer to "why is line 1 better than line rank?":
   // { rank, status: 'loading' | 'done' | 'error', text, error }, or null.
   // Set by handleCompareLine; cleared with the other answers when a new
@@ -273,7 +280,7 @@ function AppContent() {
       // Clear previous position's AI commentary
       setAiCommentary(null);
       setAiError(null);
-      setEvalExplanation({ status: 'idle' });
+      clearEvalExplanation();
       clearLineComparison();
 
       try {
@@ -408,7 +415,7 @@ function AppContent() {
     setImageRecognition({ status: 'idle' });
     setAiCommentary(null);
     setAiError(null);
-    setEvalExplanation({ status: 'idle' });
+    clearEvalExplanation();
     clearLineComparison();
     setError(null);
     playMoveSound(false);
@@ -597,6 +604,8 @@ function AppContent() {
     if (!boardAnalysis || !boardAnalysis.lines || boardAnalysis.lines.length === 0) return;
     if (geminiWait > 0) return;
 
+    const request = ++evalRequestRef.current;
+    const isLatest = () => request === evalRequestRef.current;
     const topChoice = boardAnalysis.lines[0];
     setEvalExplanation({ status: 'loading' });
     try {
@@ -614,12 +623,14 @@ function AppContent() {
         lines: boardAnalysis.lines.map((line) => ({ score: line.score, pv_san: line.pv_san || [] })),
       });
       pauseGeminiAfter(res);
+      if (!isLatest()) return;
       setEvalExplanation(
         res.success
           ? { status: 'done', text: res.commentary }
           : { status: 'error', error: res.error || t('app.error.explain') }
       );
     } catch (err) {
+      if (!isLatest()) return;
       setEvalExplanation({
         status: 'error',
         error: err.message || t('app.error.aiConnection'),
@@ -688,7 +699,7 @@ function AppContent() {
       setAnalysis(null);
       setAiCommentary(null);
       setAiError(null);
-      setEvalExplanation({ status: 'idle' });
+      clearEvalExplanation();
       clearLineComparison();
     }
   };

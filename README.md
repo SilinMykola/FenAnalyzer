@@ -33,7 +33,8 @@ interactively, build custom positions, and get natural language grandmaster coac
 ### 🌐 Languages
 - The interface speaks **English, German, Russian and Ukrainian**; pick one in the **🌐** list in the header. The first visit opens in the browser's language when it is one of these four, otherwise in English, and the choice is remembered in the browser
 - **Gemini answers in the chosen language** — the Grandmaster commentary, the **💡 Why?** explanation and the comparison of lines; moves and squares stay in standard algebraic notation (`e4`, `Nf3`)
-- What comes from the backend stays in English: Stockfish's verdicts and move explanations (*"Even position"*, *"Queen moves to d4"*) and the error messages of the server and of Gemini
+- What comes from the backend stays in English: Stockfish's verdicts (*"Even position"*) and the error messages of the server and of Gemini
+- **Notes on engine moves** ("Knight captures Bishop on f6 & delivers check") are written in the chosen language from the move itself, also in Chess960 positions; only a move the browser cannot play, like Chess960 castling, keeps the backend's English note. Numbers such as the engine's node count are written the way the chosen language writes them, not the computer's system locale
 - The texts live in `frontend/src/i18n/messages/`, one file per part of the app with all four languages side by side; a test checks that every text exists in every language with the same placeholders
 
 ### 🤖 Grandmaster AI Commentary (Google Gemini)
@@ -451,6 +452,7 @@ FenAnalyzer/
 │       │   ├── imageFile.js        # Image type/size checks and base64 reading
 │       │   ├── pgn.js              # Chess960 castling rights made readable for chess.js
 │       │   ├── moveLine.js         # The list of your moves: add, branch, step, number
+│       │   ├── moveNote.js         # Notes on engine moves in the app's language
 │       │   └── sound.js            # Synthesized Web Audio sound effects
 │       ├── App.jsx                 # Top-level state orchestrator
 │       ├── index.css               # Theme tokens (dark & light) & component styles
