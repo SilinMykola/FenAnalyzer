@@ -881,6 +881,106 @@ def parse(pgn):
     return client.post("/api/parse-pgn", json={"pgn": pgn}).json()
 
 
+
+class TestCompareLines:
+    # 1. e4 d5: taking on d5 wins a pawn, pushing past it does not.
+    FEN = "rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+    REQUEST = {
+        "fen": FEN,
+        "turn": "white",
+        "score": "+0.40",
+        "best_move_san": "exd5",
+        "focus": "compare",
+        "compare_rank": 2,
+        "lines": [
+            {"score": "+0.40", "pv_san": ["exd5", "Qxd5"]},
+            {"score": "-0.10", "pv_san": ["e5", "c5"]},
+            {"score": "-0.30", "pv_san": ["Nc3", "dxe4"]},
+        ],
+    }
+
+    def prompt_for(self, gemini, monkeypatch, **overrides):
+        monkeypatch.setenv("GEMINI_API_KEY", "key")
+        gemini.reply(gemini_reply("exd5 wins the pawn back at once."))
+        body = client.post("/api/ai-commentary", json={**self.REQUEST, **overrides}).json()
+        prompt = json.loads(gemini.requests[0].content)["contents"][0]["parts"][0]["text"]
+        return body, prompt
+
+    def test_asks_why_the_first_line_is_better_than_the_chosen_one(self, gemini, monkeypatch):
+        body, prompt = self.prompt_for(gemini, monkeypatch)
+
+        assert body["success"] is True
+        assert body["commentary"] == "exd5 wins the pawn back at once."
+        assert "Stockfish prefers line 1 to line 2" in prompt
+        assert "- Line 1 (+0.40): exd5 Qxd5" in prompt
+        assert "- Line 2 (-0.10): e5 c5" in prompt
+        # Only the two lines compared go along.
+        assert "Nc3" not in prompt
+        assert "is the strongest move" not in prompt
+        assert "WHY the position deserves this evaluation" not in prompt
+
+    def test_compares_with_any_line_it_names(self, gemini, monkeypatch):
+        _, prompt = self.prompt_for(gemini, monkeypatch, compare_rank=3)
+
+        assert "Stockfish prefers line 1 to line 3" in prompt
+        assert "- Line 3 (-0.30): Nc3 dxe4" in prompt
+        assert "e5 c5" not in prompt
+
+    def test_works_out_the_material_at_the_end_of_each_line(self, gemini, monkeypatch):
+        _, prompt = self.prompt_for(gemini, monkeypatch)
+
+        assert "Material now: White 39 points, Black 39 points" in prompt
+        # exd5 Qxd5 trades a pawn each; e5 c5 takes nothing.
+        assert "- Line 1 (+0.40): exd5 Qxd5\n  Material at its end: White 38 points, Black 38 points" in prompt
+        assert "- Line 2 (-0.10): e5 c5\n  Material at its end: White 39 points, Black 39 points" in prompt
+
+    def test_copes_with_moves_that_do_not_play(self, gemini, monkeypatch):
+        lines = [{"score": "+0.40", "pv_san": ["exd5"]}, {"score": "-0.10", "pv_san": ["Ke7"]}]
+        _, prompt = self.prompt_for(gemini, monkeypatch, lines=lines)
+
+        assert "Material at its end: unknown" in prompt
+
+    def test_answers_in_the_chosen_language(self, gemini, monkeypatch):
+        _, prompt = self.prompt_for(gemini, monkeypatch, language="de")
+
+        assert "Write the whole answer in German" in prompt
+
+    def test_says_which_way_is_better_for_the_side_to_move(self, gemini, monkeypatch):
+        _, prompt = self.prompt_for(gemini, monkeypatch, turn="black")
+
+        assert "a higher one is better for White, a lower one for Black" in prompt
+        assert "Black is to move, so line 1 is the better one for Black" in prompt
+
+    @pytest.mark.parametrize("castling", ["GBgb", "KQkq"])
+    def test_plays_chess960_castling_in_a_line(self, gemini, monkeypatch, castling):
+        fen = f"nrk3rb/pppppppp/8/8/8/8/PPPPPPPP/NRK3RB w {castling} - 0 1"
+        lines = [{"score": "+0.30", "pv_san": ["O-O", "d5"]}, {"score": "+0.10", "pv_san": ["d4", "O-O"]}]
+
+        _, prompt = self.prompt_for(gemini, monkeypatch, fen=fen, lines=lines)
+
+        assert "unknown" not in prompt
+        # Pawns 8, rooks 10, a knight and a bishop 6: no piece is taken.
+        assert prompt.count("Material at its end: White 24 points, Black 24 points") == 2
+
+    @pytest.mark.parametrize("overrides", [{"compare_rank": None}, {"compare_rank": 4}, {"compare_rank": 1}])
+    def test_refuses_a_comparison_without_a_line_to_compare(self, gemini, monkeypatch, overrides):
+        monkeypatch.setenv("GEMINI_API_KEY", "key")
+
+        response = client.post("/api/ai-commentary", json={**self.REQUEST, **overrides})
+
+        assert response.status_code == 422
+        assert gemini.requests == []
+
+    @pytest.mark.parametrize("overrides", [{"compare_rank": None}, {"compare_rank": 4}])
+    def test_does_not_send_the_api_key_back_in_a_refusal(self, gemini, overrides):
+        response = client.post(
+            "/api/ai-commentary",
+            json={**self.REQUEST, **overrides, "custom_api_key": "user-secret-key"},
+        )
+
+        assert response.status_code == 422
+        assert "user-secret-key" not in response.text
+
 class TestParsePgn:
     def test_replays_a_chess960_game_with_castling(self):
         body = parse(CHESS960_PGN)

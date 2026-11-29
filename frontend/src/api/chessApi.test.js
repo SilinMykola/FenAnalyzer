@@ -152,6 +152,15 @@ describe('getAiCommentary', () => {
     expect(sentBody().lines).toEqual(lines);
   });
 
+  it('sends the rank of the line to compare with the first one', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ success: true }));
+    const lines = [{ score: '+0.30', pv_san: ['e4'] }, { score: '+0.25', pv_san: ['d4'] }];
+
+    await getAiCommentary({ ...request, focus: 'compare', lines, compare_rank: 2 });
+
+    expect(sentBody()).toMatchObject({ focus: 'compare', lines, compare_rank: 2 });
+  });
+
   it('leaves the focus and lines out when asking about the move', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ success: true }));
 
@@ -159,6 +168,7 @@ describe('getAiCommentary', () => {
 
     expect(sentBody()).not.toHaveProperty('focus');
     expect(sentBody()).not.toHaveProperty('lines');
+    expect(sentBody()).not.toHaveProperty('compare_rank');
   });
 
   it('leaves the model out for the server default', async () => {
@@ -173,6 +183,25 @@ describe('getAiCommentary', () => {
     fetchMock.mockResolvedValue(jsonResponse({ detail: 'field required' }, { status: 422 }));
 
     await expect(getAiCommentary(request)).rejects.toThrow('field required');
+  });
+
+  it('throws the messages of a failed validation, not [object Object]', async () => {
+    // What FastAPI sends for a request its model rejects.
+    fetchMock.mockResolvedValue(
+      jsonResponse(
+        {
+          detail: [
+            { type: 'value_error', loc: ['body'], msg: 'Value error, compare needs compare_rank', input: {} },
+            { type: 'missing', loc: ['body', 'fen'], msg: 'Field required', input: {} },
+          ],
+        },
+        { status: 422 }
+      )
+    );
+
+    await expect(getAiCommentary(request)).rejects.toThrow(
+      'Value error, compare needs compare_rank; Field required'
+    );
   });
 
   it('throws the status code when the error body is not JSON', async () => {

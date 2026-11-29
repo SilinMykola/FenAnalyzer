@@ -23,7 +23,11 @@ async function postJson(url, body) {
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => null);
-    if (errorData?.detail) throw new Error(errorData.detail);
+    // FastAPI lists what failed validation (422) as objects with a msg.
+    const detail = Array.isArray(errorData?.detail)
+      ? errorData.detail.map((item) => item?.msg ?? JSON.stringify(item)).join('; ')
+      : errorData?.detail;
+    if (detail) throw new Error(detail);
     // The backend always answers with JSON; a bare 5xx comes from the dev
     // server's proxy when the backend behind it is not running.
     if (!errorData && response.status >= 500) {
@@ -77,6 +81,7 @@ export async function getAiCommentary({
   model,
   focus,
   lines,
+  compare_rank,
   language,
 }) {
   return postJson('/api/ai-commentary', {
@@ -88,9 +93,11 @@ export async function getAiCommentary({
     verbal_verdict,
     custom_api_key: custom_api_key || undefined,
     model: model || undefined,
-    // "evaluation" asks why the position is rated so, backed by the lines.
+    // "evaluation" asks why the position is rated so, backed by the lines;
+    // "compare" why the first line beats the one ranked compare_rank.
     focus: focus || undefined,
     lines: lines || undefined,
+    compare_rank: compare_rank || undefined,
     // Gemini answers in the language the app is shown in.
     language: language || undefined,
   });

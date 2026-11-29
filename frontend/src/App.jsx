@@ -123,6 +123,17 @@ function AppContent() {
   // Gemini's answer to "why is the position rated so?":
   // { status: 'idle' | 'loading' | 'done' | 'error', text, error }
   const [evalExplanation, setEvalExplanation] = useState({ status: 'idle' });
+  // Gemini's answer to "why is line 1 better than line rank?":
+  // { rank, status: 'loading' | 'done' | 'error', text, error }, or null.
+  // Set by handleCompareLine; cleared with the other answers when a new
+  // position is analyzed or the board is reset. Each clear or new question
+  // bumps the counter, so an answer to an older question is dropped.
+  const [lineComparison, setLineComparison] = useState(null);
+  const comparisonRequestRef = useRef(0);
+  const clearLineComparison = () => {
+    comparisonRequestRef.current += 1;
+    setLineComparison(null);
+  };
   const [customApiKey, setCustomApiKey] = useState(() => {
     return localStorage.getItem('gemini_api_key') || '';
   });
@@ -263,6 +274,7 @@ function AppContent() {
       setAiCommentary(null);
       setAiError(null);
       setEvalExplanation({ status: 'idle' });
+      clearLineComparison();
 
       try {
         const data = await analyzeFen(fenToAnalyze, targetDepth, targetMultipv, chess960Ref.current);
@@ -397,6 +409,7 @@ function AppContent() {
     setAiCommentary(null);
     setAiError(null);
     setEvalExplanation({ status: 'idle' });
+    clearLineComparison();
     setError(null);
     playMoveSound(false);
     triggerAnalysis(DEFAULT_FEN);
@@ -614,6 +627,44 @@ function AppContent() {
     }
   };
 
+  // Asks Gemini why the engine's first line is better than the line ranked
+  // rank, sending both along.
+  const handleCompareLine = async (rank) => {
+    const other = boardAnalysis?.lines?.[rank - 1];
+    if (!other || rank < 2 || geminiWait > 0) return;
+
+    const request = ++comparisonRequestRef.current;
+    const isLatest = () => request === comparisonRequestRef.current;
+    const topChoice = boardAnalysis.lines[0];
+    setLineComparison({ rank, status: 'loading' });
+    try {
+      const res = await getAiCommentary({
+        fen,
+        turn: boardAnalysis.turn,
+        score: topChoice.score,
+        best_move_san: topChoice.move_san,
+        explanation: topChoice.explanation,
+        verbal_verdict: boardAnalysis.verbal_verdict,
+        custom_api_key: customApiKey,
+        model: geminiModel,
+        language,
+        focus: 'compare',
+        compare_rank: rank,
+        lines: boardAnalysis.lines.map((line) => ({ score: line.score, pv_san: line.pv_san || [] })),
+      });
+      pauseGeminiAfter(res);
+      if (!isLatest()) return;
+      setLineComparison(
+        res.success
+          ? { rank, status: 'done', text: res.commentary }
+          : { rank, status: 'error', error: res.error || t('app.error.explain') }
+      );
+    } catch (err) {
+      if (!isLatest()) return;
+      setLineComparison({ rank, status: 'error', error: err.message || t('app.error.aiConnection') });
+    }
+  };
+
   // Puts a position read from an image on the board and, when it is legal,
   // analyzes it; recognition holds what the box shows about it.
   const showRecognizedPosition = (recognition) => {
@@ -638,6 +689,7 @@ function AppContent() {
       setAiCommentary(null);
       setAiError(null);
       setEvalExplanation({ status: 'idle' });
+      clearLineComparison();
     }
   };
 
@@ -1101,6 +1153,8 @@ function AppContent() {
                   modelPicker={geminiModelPicker}
                   onExplainEvaluation={handleExplainEvaluation}
                   evalExplanation={evalExplanation}
+                  onCompareLine={handleCompareLine}
+                  lineComparison={lineComparison}
                   variationPreview={variationPreview}
                   onPreviewVariation={handlePreviewVariation}
                 />

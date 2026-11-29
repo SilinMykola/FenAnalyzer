@@ -792,6 +792,7 @@ body {
 .line-top {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 4px;
 }
@@ -2188,6 +2189,16 @@ body {
   background: var(--surface-hover);
   color: var(--text-strong);
   border-color: var(--accent-color);
+}
+
+/* On an engine line, between the move and the score; the score stays in
+   the right-hand column like on the first line. */
+.btn-explain-eval.btn-compare-line {
+  margin: 0 0 0 auto;
+}
+
+.btn-compare-line + .line-score {
+  margin-left: 8px;
 }
 
 .btn-explain-eval:disabled {

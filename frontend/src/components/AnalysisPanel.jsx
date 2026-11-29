@@ -16,6 +16,8 @@ export default function AnalysisPanel({
   modelPicker,
   onExplainEvaluation,
   evalExplanation = { status: 'idle' },
+  onCompareLine,
+  lineComparison,
   variationPreview,
   onPreviewVariation,
 }) {
@@ -363,6 +365,21 @@ export default function AnalysisPanel({
                   <span className="line-rank">#{line.rank}</span>
                   <span className="line-move">{line.move_san}</span>
                   <span className="line-expl">{line.explanation}</span>
+                  {onCompareLine && line.rank > 1 && (
+                    <button
+                      type="button"
+                      className="btn-explain-eval btn-compare-line"
+                      onClick={() => onCompareLine(line.rank)}
+                      disabled={lineComparison?.status === 'loading' || aiWaitSeconds > 0}
+                      title={aiWaitSeconds > 0 ? t('analysis.why.waitHint') : t('analysis.compare.hint')}
+                    >
+                      {lineComparison?.status === 'loading' && lineComparison.rank === line.rank
+                        ? t('analysis.why.thinking')
+                        : aiWaitSeconds > 0
+                        ? t('analysis.compare.wait', { time: formatCountdown(aiWaitSeconds) })
+                        : t('analysis.compare.button')}
+                    </button>
+                  )}
                   <span className="line-score">{line.score}</span>
                 </div>
                 <div className="line-variation">
@@ -397,6 +414,24 @@ export default function AnalysisPanel({
                     )}
                   </span>
                 </div>
+                {lineComparison?.rank === line.rank && (
+                  <div className="eval-explanation" aria-live="polite">
+                    <span className="eval-explanation-title">
+                      {t('analysis.compare.title', { rank: line.rank })}
+                    </span>
+                    {lineComparison.status === 'loading' && (
+                      <p className="eval-explanation-text">
+                        <span className="spinner ai-spinner"></span> {t('analysis.compare.loading')}
+                      </p>
+                    )}
+                    {lineComparison.status === 'done' && (
+                      <p className="eval-explanation-text">{lineComparison.text}</p>
+                    )}
+                    {lineComparison.status === 'error' && (
+                      <p className="eval-explanation-error">⚠️ {lineComparison.error}</p>
+                    )}
+                  </div>
+                )}
               </div>
             ))}
           </div>

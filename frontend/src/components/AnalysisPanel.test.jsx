@@ -417,6 +417,64 @@ describe('AnalysisPanel explaining the evaluation', () => {
   });
 });
 
+describe('AnalysisPanel comparing a line with the best one', () => {
+  const compareButtons = () => screen.queryAllByRole('button', { name: /Why is #1 better\?|Thinking…|Why #1\? in/ });
+  const lineItem = (rank) =>
+    screen.getAllByText(`#${rank}`).map((el) => el.closest('.line-item')).find(Boolean);
+
+  it('offers the comparison on every line but the first', async () => {
+    const user = userEvent.setup();
+    const onCompareLine = vi.fn();
+    renderPanel({ onCompareLine });
+
+    expect(compareButtons()).toHaveLength(1);
+    expect(within(lineItem(1)).queryByRole('button', { name: /Why is #1 better/ })).toBeNull();
+
+    await user.click(within(lineItem(2)).getByRole('button', { name: /Why is #1 better/ }));
+
+    expect(onCompareLine).toHaveBeenCalledWith(2);
+  });
+
+  it('shows the answer on its way under the line and blocks another request', () => {
+    renderPanel({ onCompareLine: vi.fn(), lineComparison: { rank: 2, status: 'loading' } });
+
+    expect(within(lineItem(2)).getByRole('button', { name: 'Thinking…' })).toBeDisabled();
+    expect(within(lineItem(2)).getByText(/comparing the two lines/)).toBeInTheDocument();
+  });
+
+  it("shows the Grandmaster's answer under the line it is about", () => {
+    renderPanel({
+      onCompareLine: vi.fn(),
+      lineComparison: { rank: 2, status: 'done', text: 'd4 lets Black strike back with d5.' },
+    });
+
+    expect(within(lineItem(2)).getByText('💡 Why #1 is better than #2')).toBeInTheDocument();
+    expect(within(lineItem(2)).getByText('d4 lets Black strike back with d5.')).toBeInTheDocument();
+    expect(within(lineItem(1)).queryByText('d4 lets Black strike back with d5.')).toBeNull();
+  });
+
+  it('shows why the comparison failed', () => {
+    renderPanel({
+      onCompareLine: vi.fn(),
+      lineComparison: { rank: 2, status: 'error', error: 'Gemini servers are temporarily overloaded.' },
+    });
+
+    expect(within(lineItem(2)).getByText('⚠️ Gemini servers are temporarily overloaded.')).toBeInTheDocument();
+  });
+
+  it('waits out a Gemini pause with a countdown', () => {
+    renderPanel({ onCompareLine: vi.fn(), aiWaitSeconds: 75 });
+
+    expect(screen.getByRole('button', { name: /Why #1\? in 1:15/ })).toBeDisabled();
+  });
+
+  it('has no button when nothing can compare', () => {
+    renderPanel();
+
+    expect(compareButtons()).toHaveLength(0);
+  });
+});
+
 describe('AnalysisPanel in another language', () => {
   const renderIn = (language, props = {}) =>
     render(

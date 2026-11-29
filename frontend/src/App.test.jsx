@@ -2341,6 +2341,64 @@ describe('App Gemini model and pause', () => {
   });
 });
 
+describe('App comparing a line with the best one', () => {
+  const SECOND_LINE = {
+    rank: 2,
+    move_uci: 'd2d4',
+    move_san: 'd4',
+    score: '+0.25',
+    pv_san: ['d4', 'd5'],
+    pv_uci: ['d2d4', 'd7d5'],
+    explanation: 'Pawn moves to d4',
+  };
+  const compareButton = () => screen.getByRole('button', { name: /Why is #1 better\?/ });
+
+  beforeEach(() => {
+    vi.mocked(analyzeFen).mockResolvedValue({ ...ANALYSIS, lines: [...ANALYSIS.lines, SECOND_LINE] });
+  });
+
+  it('asks Gemini why the first line beats the chosen one, with both lines, and shows the answer', async () => {
+    const user = userEvent.setup();
+    vi.mocked(getAiCommentary).mockResolvedValue({ success: true, commentary: 'e4 frees the bishop at once.' });
+    await renderApp();
+
+    await user.click(compareButton());
+
+    expect(await screen.findByText('e4 frees the bishop at once.')).toBeInTheDocument();
+    expect(getAiCommentary).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fen: START_FEN,
+        focus: 'compare',
+        compare_rank: 2,
+        lines: [
+          { score: '+0.30', pv_san: ['e4', 'e5', 'Nf3'] },
+          { score: '+0.25', pv_san: ['d4', 'd5'] },
+        ],
+      })
+    );
+    // The other Gemini answers stay untouched.
+    expect(screen.queryByText('"Take the centre."')).not.toBeInTheDocument();
+  });
+
+  it('drops an answer that lands after the position changed', async () => {
+    const user = userEvent.setup();
+    let answer;
+    vi.mocked(getAiCommentary).mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    await renderApp();
+    await user.click(compareButton());
+
+    act(() => {
+      chessboardProps().onPieceDrop('e2', 'e4', 'wP');
+    });
+    await waitFor(() => expect(lastAnalyzedFen()).toBe(AFTER_E4));
+    await screen.findByText('Even position (balanced game)');
+    await act(async () => answer({ success: true, commentary: 'Stale comparison.' }));
+
+    expect(screen.queryByText('Stale comparison.')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Why #1 is better than #2/)).not.toBeInTheDocument();
+  });
+});
+
 describe('App explaining the evaluation', () => {
   const whyButton = () => screen.getByRole('button', { name: /Why\?/ });
 

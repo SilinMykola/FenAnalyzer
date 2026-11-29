@@ -32,7 +32,7 @@ interactively, build custom positions, and get natural language grandmaster coac
 
 ### 🌐 Languages
 - The interface speaks **English, German, Russian and Ukrainian**; pick one in the **🌐** list in the header. The first visit opens in the browser's language when it is one of these four, otherwise in English, and the choice is remembered in the browser
-- **Gemini answers in the chosen language** — the Grandmaster commentary and the **💡 Why?** explanation; moves and squares stay in standard algebraic notation (`e4`, `Nf3`)
+- **Gemini answers in the chosen language** — the Grandmaster commentary, the **💡 Why?** explanation and the comparison of lines; moves and squares stay in standard algebraic notation (`e4`, `Nf3`)
 - What comes from the backend stays in English: Stockfish's verdicts and move explanations (*"Even position"*, *"Queen moves to d4"*) and the error messages of the server and of Gemini
 - The texts live in `frontend/src/i18n/messages/`, one file per part of the app with all four languages side by side; a test checks that every text exists in every language with the same placeholders
 
@@ -40,6 +40,7 @@ interactively, build custom positions, and get natural language grandmaster coac
 - One-click **natural language coaching** from Google Gemini 3.8 Flash
 - Explains *why* the best engine move is strongest, outlines the strategic plan, and highlights key threats
 - **💡 Why?** under the score asks a different question: *why* Stockfish rates the position as it does — material, threats, king safety, piece activity, pawn structure. Stockfish's top lines and the material count go along with the question, so the explanation rests on the engine's variations instead of guesses. The answer appears under the score and is dropped when the position changes; the button shares the model choice and the pause with the other Gemini requests
+- **💡 Why is #1 better?** on every engine line but the first asks Gemini why Stockfish prefers its first line to that one: what the other move allows or misses, and how big the difference is. Both lines go along, with the material at the end of each worked out by the backend, so the answer rests on the engine's moves. It appears under that line, is dropped when the position changes, and shares the model choice and the pause with the other Gemini requests
 - **Room to answer** — newer Gemini models think before they answer and that thinking counts against the output limit, so the limit is generous (8192 tokens) and the commentary may take up to a minute. If an answer still hits the limit, it ends with a note that it was cut off instead of stopping mid-sentence without a word
 - **Retry logic** with exponential backoff for 503 (overloaded) and 429 (rate limit) errors; when all three tries fail, the error says which of the two it was and passes on Google's own message — for a used-up quota that usually includes how long to wait
 - **Model picker** — the **🤖 Gemini** list in the header shows every model your API key can use (fetched from Google) and picks the one for both the commentary and reading images. The choice is remembered in the browser. The default is the server's model: `gemini-3.8-flash`, or `GEMINI_MODEL` from `backend/.env`
@@ -304,8 +305,10 @@ Generates grandmaster coaching commentary via Google Gemini.
   "language": "uk"
 }
 ```
-`focus` is `"move"` (the default: why the best move is best) or `"evaluation"` (why the position
-is rated so); `lines` are Stockfish's top lines, up to 5, sent along as evidence for an evaluation.
+`focus` is `"move"` (the default: why the best move is best), `"evaluation"` (why the position
+is rated so) or `"compare"` (why the first line is better than the line ranked `compare_rank`, 2 to 5);
+`lines` are Stockfish's top lines, up to 5, sent along as evidence. A comparison without
+`compare_rank`, or with a rank beyond the lines sent, is rejected with `422`.
 `language` is the language Gemini writes in: `en` (the default), `de`, `ru` or `uk`; any other is
 rejected with `422`.
 `model` is optional; without it the server's default model is asked. Only plain model names

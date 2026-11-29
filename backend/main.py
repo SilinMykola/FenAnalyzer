@@ -455,9 +455,11 @@ class AiCommentaryRequest(BaseModel):
     custom_api_key: Optional[str] = None
     model: Optional[str] = GEMINI_MODEL_FIELD
     # "move": why the best move is best. "evaluation": why the engine rates
-    # the position as it does, backed by its top lines.
-    focus: Literal["move", "evaluation"] = "move"
+    # the position as it does, backed by its top lines. "compare": why the
+    # first line is better than the line ranked compare_rank.
+    focus: Literal["move", "evaluation", "compare"] = "move"
     lines: List[EngineLineForPrompt] = Field(default_factory=list, max_length=5)
+    compare_rank: Optional[int] = Field(default=None, ge=2, le=5)
     # The language the user reads the app in; Gemini answers in it.
     language: Literal["en", "de", "ru", "uk"] = "en"
 
@@ -722,16 +724,74 @@ Instructions:
 5. {language_instruction(payload)}"""
 
 
+def material_after(fen: str, moves: List[str]) -> str:
+    """The material once the moves of a line are played, worked out here as
+    models miscount pieces; "unknown" when the moves do not play.
+
+    A Chess960 line castles in a way a standard board refuses, and its FEN
+    may still name the castling rights KQkq, so it is played on a Chess960
+    board when the standard one fails."""
+    for chess960 in (False, True):
+        try:
+            board = chess.Board(fen, chess960=chess960)
+            for san in moves:
+                board.push_san(san)
+        except ValueError:
+            continue
+        material = calculate_material(board)
+        return f"White {material.white} points, Black {material.black} points"
+    return "unknown"
+
+
+def compare_prompt(payload: AiCommentaryRequest) -> str:
+    """Asks why the engine's first line is better than another of its lines."""
+    rank = payload.compare_rank
+    best, other = payload.lines[0], payload.lines[rank - 1]
+
+    def describe(number: int, line: EngineLineForPrompt) -> str:
+        moves = " ".join(line.pv_san) or "(no moves)"
+        return (
+            f"- Line {number} ({line.score}): {moves}\n"
+            f"  Material at its end: {material_after(payload.fen, line.pv_san)}"
+        )
+
+    return f"""You are a distinguished FIDE Grandmaster and friendly chess coach.
+Stockfish prefers line 1 to line {rank} in this position. Explain to an improving chess player WHY line 1 is better.
+- Position (FEN): {payload.fen}
+- Turn to move: {payload.turn.capitalize()}
+- Material now: {material_after(payload.fen, [])}
+{describe(1, best)}
+{describe(rank, other)}
+Evaluations are from White's point of view: a higher one is better for White, a lower one for Black. {payload.turn.capitalize()} is to move, so line 1 is the better one for {payload.turn.capitalize()}.
+
+Instructions:
+1. Say what the first move of line {rank} allows or misses compared with the first move of line 1: a tactic, a threat, a weakness, lost time or lost material.
+2. Use the moves of the two lines above as evidence. Do not invent moves that are not in them.
+3. Say in plain words how big the difference between the two evaluations is.
+4. Answer in 3-6 sentences of plain prose: no greeting, no headings, no Markdown, no lists of piece locations.
+5. {language_instruction(payload)}"""
+
+
+PROMPTS = {"move": move_prompt, "evaluation": evaluation_prompt, "compare": compare_prompt}
+
+
 @app.post("/api/ai-commentary", response_model=AiCommentaryResponse)
 async def generate_ai_commentary(payload: AiCommentaryRequest):
     """Generates natural language grandmaster commentary using Gemini API."""
+    # Checked here rather than in the model: a model-wide validation error
+    # echoes the whole request, the user's API key included.
+    if payload.focus == "compare" and (
+        payload.compare_rank is None or payload.compare_rank > len(payload.lines)
+    ):
+        raise HTTPException(
+            status_code=422, detail="A comparison needs compare_rank naming one of the lines sent."
+        )
+
     api_key = get_gemini_key(payload.custom_api_key)
     if not api_key:
         return AiCommentaryResponse(success=False, commentary="", error=GEMINI_KEY_MISSING)
 
-    prompt = (
-        evaluation_prompt(payload) if payload.focus == "evaluation" else move_prompt(payload)
-    )
+    prompt = PROMPTS[payload.focus](payload)
 
     body = {
         "contents": [{"parts": [{"text": prompt}]}],
