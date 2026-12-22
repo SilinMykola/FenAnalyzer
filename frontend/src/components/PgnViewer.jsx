@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useT } from '../i18n';
+import { GAME_DEPTH, judgeMoves } from '../utils/gameAnalysis';
+import EvalChart from './EvalChart';
 
 const SAMPLE_PGN = `[Event "World Championship Match 1972"]
 [Site "Reykjavik ISL"]
@@ -10,6 +12,18 @@ const SAMPLE_PGN = `[Event "World Championship Match 1972"]
 [Result "1-0"]
 
 1. c4 e6 2. Nf3 d5 3. d4 Nf6 4. Nc3 Be7 5. Bg5 O-O 6. e3 h6 7. Bh4 b6 8. cxd5 Nxd5 9. Bxe7 Qxe7 10. Nxd5 exd5 11. Rc1 Be6 12. Qa4 c5 13. Qa3 Rc8 14. Bb5 a6 15. dxc5 bxc5 16. O-O Ra7 17. Be2 Nd7 18. Nd4 Qf8 19. Nxe6 fxe6 20. e4 d4 21. f4 Qe7 22. e5 Rb8 23. Bc4 Kh8 24. Qh3 Nf8 25. b3 a5 26. f5 exf5 27. Rxf5 Nh7 28. Rcf1 Qd8 29. Qg3 Re7 30. h4 Rbb7 31. e6 Rbc7 32. Qe5 Qe8 33. a4 Qd8 34. R1f2 Qe8 35. R2f3 Qd8 36. Bd3 Qe8 37. Qe4 Nf6 38. Rxf6 gxf6 39. Rxf6 Kg8 40. Bc4 Kh8 41. Qf4 1-0`;
+
+const MARKS = { inaccuracy: '?!', mistake: '?', blunder: '??' };
+
+function MoveMark({ verdict }) {
+  const t = useT();
+  if (!verdict) return null;
+  return (
+    <span className={`move-mark mark-${verdict}`} title={t(`pgn.${verdict}`)}>
+      {MARKS[verdict]}
+    </span>
+  );
+}
 
 export default function PgnViewer({
   pgnText,
@@ -24,6 +38,9 @@ export default function PgnViewer({
   onFirstMove,
   onLastMove,
   headers,
+  gameAnalysis = { status: 'idle' },
+  onAnalyzeGame,
+  onCancelGameAnalysis,
 }) {
   const t = useT();
   const [showInput, setShowInput] = useState(false);
@@ -65,6 +82,9 @@ export default function PgnViewer({
     }
   });
   if (currentRow) movePairs.push(currentRow);
+
+  const evaluations = gameAnalysis.status === 'done' ? gameAnalysis.evaluations : null;
+  const verdicts = evaluations ? judgeMoves(moves, evaluations) : [];
 
   // ── Event handlers ──────────────────────────────────────────────────────────
   const handleImport = (e) => {
@@ -217,6 +237,46 @@ export default function PgnViewer({
         </button>
       </div>
 
+      {/* ── Game Analysis ───────────────────────────────────────────────────── */}
+      {moves.length > 0 && !evaluations && (
+        <div className="game-analysis">
+          {gameAnalysis.status === 'running' ? (
+            <>
+              <progress value={gameAnalysis.done} max={gameAnalysis.total} />
+              <span className="game-analysis-count">
+                {t('pgn.analyzing', { done: gameAnalysis.done, total: gameAnalysis.total })}
+              </span>
+              <button type="button" className="btn-secondary" onClick={onCancelGameAnalysis}>
+                {t('pgn.cancelAnalysis')}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={onAnalyzeGame}
+              title={t('pgn.analyzeGameHint', { depth: GAME_DEPTH })}
+            >
+              {t('pgn.analyzeGame')}
+            </button>
+          )}
+          {gameAnalysis.status === 'error' && (
+            <div className="image-error">
+              ⚠️ {t('pgn.analysisFailed', { message: gameAnalysis.error })}
+            </div>
+          )}
+        </div>
+      )}
+      {evaluations && (
+        <EvalChart
+          evaluations={evaluations}
+          moves={moves}
+          verdicts={verdicts}
+          currentMoveIndex={currentMoveIndex}
+          onSelectMove={onSelectMove}
+        />
+      )}
+
       {/* ── Moves Scoresheet Table ──────────────────────────────────────────── */}
       <div className="moves-sheet" ref={sheetRef}>
         {movePairs.length === 0 ? (
@@ -261,6 +321,7 @@ export default function PgnViewer({
                           title={t('pgn.goToWhite', { number: pair.number, san: pair.white.san })}
                         >
                           {pair.white.san}
+                          <MoveMark verdict={verdicts[pair.whiteIndex]} />
                         </button>
                       ) : (
                         <span className="move-placeholder">—</span>
@@ -275,6 +336,7 @@ export default function PgnViewer({
                           title={t('pgn.goToBlack', { number: pair.number, san: pair.black.san })}
                         >
                           {pair.black.san}
+                          <MoveMark verdict={verdicts[pair.blackIndex]} />
                         </button>
                       ) : (
                         <span className="move-placeholder">—</span>

@@ -29,6 +29,7 @@ import { getPositionError, rotateFen, withSideToMove } from './utils/editorFen';
 import { playMoveSound } from './utils/sound';
 import useTheme from './hooks/useTheme';
 import useGeminiCooldown from './hooks/useGeminiCooldown';
+import useGameAnalysis from './hooks/useGameAnalysis';
 
 const DEFAULT_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
@@ -115,6 +116,11 @@ function AppContent() {
   const [pgnHeaders, setPgnHeaders] = useState({});
   const [currentMoveIndex, setCurrentMoveIndex] = useState(-1);
   const pgnFensRef = useRef([]);
+  // Whether the loaded game is Chess960. chess960Ref is about the board,
+  // which may show another position by the time the game is analyzed.
+  const pgnChess960Ref = useRef(false);
+  // Kept here, not in PgnViewer, so it goes on while another tab is open.
+  const { gameAnalysis, startGameAnalysis, clearGameAnalysis } = useGameAnalysis();
 
   // Gemini AI Commentary state
   const [aiCommentary, setAiCommentary] = useState(null);
@@ -410,6 +416,7 @@ function AppContent() {
     setPgnHeaders({});
     setCurrentMoveIndex(-1);
     pgnFensRef.current = [DEFAULT_FEN];
+    clearGameAnalysis();
     setMoveLine(startLine(DEFAULT_FEN));
     setOrientation('white');
     setImageRecognition({ status: 'idle' });
@@ -485,6 +492,8 @@ function AppContent() {
   const showLoadedGame = (headers, moves, fens, chess960) => {
     chess960Ref.current = chess960;
     pgnFensRef.current = fens;
+    pgnChess960Ref.current = chess960;
+    clearGameAnalysis();
     setPgnMoves(moves);
     setPgnHeaders(headers);
     setCurrentMoveIndex(moves.length - 1);
@@ -1061,6 +1070,9 @@ function AppContent() {
                   onFirstMove={() => handleSelectPgnMove(-1)}
                   onLastMove={() => handleSelectPgnMove(pgnMoves.length - 1)}
                   headers={pgnHeaders}
+                  gameAnalysis={gameAnalysis}
+                  onAnalyzeGame={() => startGameAnalysis(pgnFensRef.current, pgnChess960Ref.current)}
+                  onCancelGameAnalysis={clearGameAnalysis}
                 />
               )}
             </section>

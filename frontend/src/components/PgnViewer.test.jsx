@@ -366,3 +366,86 @@ describe('PgnViewer in another language', () => {
     expect(screen.getByRole('heading', { name: 'Разбор партии PGN' })).toBeInTheDocument();
   });
 });
+
+describe('PgnViewer game analysis', () => {
+  const evaluation = (chance, bestMove = null) => ({ chance, score: `${chance}`, bestMove });
+  // 1. e4 loses 6 points, 1... e5 12, 2. Nf3 20, the rest nothing.
+  const DONE = {
+    status: 'done',
+    evaluations: [50, 44, 56, 36, 36, 36].map((chance) => evaluation(chance)),
+  };
+  const analyzeButton = () => screen.queryByRole('button', { name: /Analyze Game/ });
+  const cancelButton = () => screen.queryByRole('button', { name: 'Cancel' });
+
+  it('starts the analysis with the button', async () => {
+    const user = userEvent.setup();
+    const onAnalyzeGame = vi.fn();
+    renderViewer({ onAnalyzeGame });
+
+    await user.click(analyzeButton());
+
+    expect(onAnalyzeGame).toHaveBeenCalledOnce();
+  });
+
+  it('offers no analysis without a game', () => {
+    renderViewer({ moves: [], currentMoveIndex: -1 });
+
+    expect(analyzeButton()).not.toBeInTheDocument();
+  });
+
+  it('shows how far the analysis is, and cancels it', async () => {
+    const user = userEvent.setup();
+    const onCancelGameAnalysis = vi.fn();
+    renderViewer({ gameAnalysis: { status: 'running', done: 2, total: 6 }, onCancelGameAnalysis });
+
+    expect(screen.getByText('Position 2 of 6')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar')).toHaveAttribute('value', '2');
+    expect(screen.getByRole('progressbar')).toHaveAttribute('max', '6');
+    expect(analyzeButton()).not.toBeInTheDocument();
+
+    await user.click(cancelButton());
+    expect(onCancelGameAnalysis).toHaveBeenCalledOnce();
+  });
+
+  it('says why the analysis stopped and offers it again', () => {
+    renderViewer({ gameAnalysis: { status: 'error', error: 'Stockfish binary not found' } });
+
+    expect(screen.getByText(/Stockfish binary not found/)).toBeInTheDocument();
+    expect(analyzeButton()).toBeInTheDocument();
+  });
+
+  it('marks the inaccuracy, the mistake and the blunder in the scoresheet', () => {
+    renderViewer({ gameAnalysis: DONE });
+
+    expect(scoresheet()).toEqual([
+      ['1.', 'e4?!', 'e5?'],
+      ['2.', 'Nf3??', 'Nc6'],
+      ['3.', 'Bb5', '—'],
+    ]);
+    expect(screen.getByTitle('Inaccuracy')).toHaveTextContent('?!');
+    expect(screen.getByTitle('Mistake')).toHaveTextContent('?');
+    expect(screen.getByTitle('Blunder')).toHaveTextContent('??');
+  });
+
+  it('shows the chart once done, which opens the clicked move', async () => {
+    const user = userEvent.setup();
+    const { onSelectMove, rerender } = renderViewer({
+      gameAnalysis: { status: 'running', done: 5, total: 6 },
+    });
+    const chart = () => screen.queryByRole('group', { name: "White's winning chances" });
+    expect(chart()).not.toBeInTheDocument();
+
+    rerender({ gameAnalysis: DONE });
+    await user.click(chart().querySelectorAll('.eval-point')[2]);
+
+    expect(onSelectMove).toHaveBeenCalledWith(1);
+    expect(analyzeButton()).not.toBeInTheDocument();
+  });
+
+  it('is in the chosen language', () => {
+    renderViewer({ gameAnalysis: DONE }, 'ru');
+
+    expect(screen.getByTitle('Зевок')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Шансы белых на победу' })).toBeInTheDocument();
+  });
+});
