@@ -148,6 +148,7 @@ class TestAnalyzeWithEngine:
             "move_san": "e4",
             "score": "+0.35",
             "score_cp": 35,
+            "mate": None,
             "pv_san": ["e4", "e5", "Nf3"],
             "pv_uci": ["e2e4", "e7e5", "g1f3"],
             "explanation": "Pawn moves to e4",
@@ -225,6 +226,15 @@ class TestAnalyzeWithEngine:
 
         assert body["verbal_verdict"] == "White has a forced checkmate in 1 move"
         assert body["lines"][0]["explanation"] == "Rook moves to a8 & delivers check"
+
+    @pytest.mark.parametrize("turn, mate, expected", [("w", 3, 3), ("b", 3, -3), ("b", -2, 2)])
+    def test_counts_the_moves_to_mate_from_whites_side(self, fake_engine, turn, mate, expected):
+        fen = f"6k1/5ppp/8/8/8/8/5PPP/R5K1 {turn} - - 0 1"
+        board = chess.Board(fen)
+        # Stockfish counts for the side to move: negative when it is being mated.
+        fake_engine([line(board, ["h3" if turn == "w" else "h6"], pov(mate=mate, turn=board.turn))])
+
+        assert analyze(fen).json()["lines"][0]["mate"] == expected
 
     def test_converts_win_draw_loss_to_percentages(self, fake_engine):
         board = chess.Board()
