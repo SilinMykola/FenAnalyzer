@@ -68,6 +68,14 @@ interactively, build custom positions, and get natural language grandmaster coac
 - Real-time Stockfish evaluation and best-move arrows on every step
 - Clear / Reset controls to instantly load a new game
 
+### 📈 Game Review
+- **🔬 Analyze Game** on the PGN tab has Stockfish evaluate every position of the loaded game. A progress bar counts the positions and **Cancel** stops the review at any point. It goes on while you step through the moves or open another tab; loading or clearing a game drops it
+- **Chart of White's winning chances** — one point for the starting position and one for every move, 0–100 % from White's side, so a forced mate sits at the very edge instead of stretching the scale. Hover a point for its move and evaluation (`9... b5 · +4.63 · Inaccuracy`; a forced mate is `M3` for White, `-M3` for Black), click it to open that move; the current move is highlighted
+- **Marks in the scoresheet** — `?!` inaccuracy, `?` mistake, `??` blunder, by the winning chances the move cost the player: at least 5, 10 and 15 percentage points. Two pawns lost in an even position are a blunder, the same two pawns in a won one change nothing. Chances come from the evaluation by [Lichess's formula](https://lichess.org/page/accuracy), `100 / (1 + exp(-0.00368208 * centipawns))`; a forced mate counts as 100 or 0, a stalemate or another drawn position as 50. Stockfish's own first choice is never marked: when chances drop after it, the next search only saw further
+- **Depth 16, not 20** — a game is some 80 positions, so speed counts more than for a single one. Over three games (159 moves) depth 16 marked 4 moves differently than a deeper search (20 for one game, 18 for the other two), depth 14 marked 14. The 82 positions of the sample Fischer – Spassky game took about a minute at depth 16 and four at depth 20 on the author's Mac. The Depth slider does not change the review; to look closer at one move, open it, and it is analyzed at the slider's depth
+- The depth and the three thresholds are constants in `frontend/src/utils/gameAnalysis.js`
+- **Chess960 games** are reviewed in Chess960 mode. A draw by repetition is not seen: each position is evaluated by itself, without the moves before it
+
 ### 📷 Position from Image
 - **Analyze a picture of a board** — a screenshot from Chess.com or Lichess, a book diagram or a photo
 - Three ways in, right under the FEN input: **paste with `Ctrl+V` / `⌘V`** anywhere on the FEN tab, the **Paste Image** button, or **Upload File** (drag & drop works too)
@@ -280,6 +288,8 @@ whose castling field names rook files (`DAda`) is read as Chess960 without it.
       "rank": 1,
       "move_san": "d4",
       "score": "+0.37",
+      "score_cp": 37,
+      "mate": null,
       "explanation": "Pawn moves to d4",
       "pv_san": ["d4", "exd4", "Nxd4", "Nf6", "Nc3", "Bb4"],
       "pv_uci": ["d2d4", "e5d4", "f3d4", "g8f6", "b1c3", "f8b4"]
@@ -287,6 +297,9 @@ whose castling field names rook files (`DAda`) is read as Chess960 without it.
   ]
 }
 ```
+
+Scores are from White's side. `mate` is the number of moves to a forced mate, negative when Black
+mates, and `null` when there is none.
 
 ### `POST /api/ai-commentary`
 Generates grandmaster coaching commentary via Google Gemini.
@@ -440,15 +453,18 @@ FenAnalyzer/
 │       │   ├── LanguagePicker.jsx  # Interface language in the header
 │       │   ├── AnalysisPanel.jsx   # Evaluation · WDL bar · MultiPV lines · Gemini AI
 │       │   ├── PgnViewer.jsx       # PGN import · move-by-move navigation · keyboard support
+│       │   ├── EvalChart.jsx       # White's winning chances over a game, in SVG
 │       │   └── MoveLine.jsx        # Your moves since a loaded position · step back and forth
 │       ├── i18n/
 │       │   ├── index.jsx           # Language detection, provider, t() with English fallback
 │       │   └── messages/           # The texts, one file per part, in en · de · ru · uk
 │       ├── hooks/
 │       │   ├── useTheme.js         # Dark/light theme state, persisted in localStorage
+│       │   ├── useGameAnalysis.js  # Evaluates every position of a game · progress · cancel
 │       │   └── useGeminiCooldown.js # Per-model pause and countdown after a Gemini refusal
 │       ├── utils/
 │       │   ├── editorFen.js        # Board editor FEN parsing, building & validation
+│       │   ├── gameAnalysis.js     # Winning chances, move ratings, their thresholds and depth
 │       │   ├── imageFile.js        # Image type/size checks and base64 reading
 │       │   ├── pgn.js              # Chess960 castling rights made readable for chess.js
 │       │   ├── moveLine.js         # The list of your moves: add, branch, step, number
