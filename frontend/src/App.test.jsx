@@ -686,6 +686,151 @@ describe('App PGN tab', () => {
   });
 });
 
+describe('App game analysis', () => {
+  const importPgn = (pgn) =>
+    fireEvent.paste(window, { clipboardData: { files: [], getData: () => pgn } });
+  const analyzeButton = () => screen.queryByRole('button', { name: /Analyze Game/ });
+  const chart = () => screen.queryByRole('group', { name: "White's winning chances" });
+  const progress = () => screen.queryByRole('progressbar');
+
+  // The requests of the game analysis (one line each, unlike those for the
+  // board) wait here until the test answers them.
+  let requests;
+  beforeEach(() => {
+    requests = [];
+    vi.mocked(analyzeFen).mockImplementation((fen, depth, multipv, chess960) => {
+      if (multipv !== 1) return Promise.resolve(ANALYSIS);
+      return new Promise((resolve) => {
+        requests.push({
+          fen,
+          depth,
+          chess960,
+          answer: (cp) =>
+            act(async () =>
+              resolve({
+                ...ANALYSIS,
+                lines: [{ move_uci: 'a2a3', score: `${cp}`, score_cp: cp, mate: null }],
+              })
+            ),
+        });
+      });
+    });
+  });
+
+  async function openGame(pgn = PGN) {
+    await renderApp();
+    importPgn(pgn);
+    await waitFor(() => expect(analyzeButton()).toBeInTheDocument());
+  }
+
+  it('evaluates every position, then marks the moves and opens them from the chart', async () => {
+    const user = userEvent.setup();
+    await openGame();
+
+    await user.click(analyzeButton());
+    for (const [i, cp] of [20, 20, 20, -300].entries()) await requests[i].answer(cp);
+
+    expect(requests.map((r) => r.fen)).toEqual([START_FEN, AFTER_E4, AFTER_E4_E5, AFTER_E4_E5_NF3]);
+    expect(requests.every((r) => r.depth === 16 && r.chess960 === false)).toBe(true);
+    expect(screen.getByTitle('Blunder').closest('button')).toHaveTextContent('Nf3??');
+
+    await user.click(chart().querySelectorAll('.eval-point')[1]);
+    expect(chessboardProps().position).toBe(AFTER_E4);
+    expect(chart().querySelectorAll('.eval-point')[1]).toHaveAttribute('aria-current');
+  });
+
+  it('cancels and can start over', async () => {
+    const user = userEvent.setup();
+    await openGame();
+    await user.click(analyzeButton());
+    await requests[0].answer(20);
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await requests[1].answer(20);
+
+    expect(progress()).not.toBeInTheDocument();
+    expect(requests).toHaveLength(2);
+
+    await user.click(analyzeButton());
+    expect(requests[2].fen).toBe(START_FEN);
+  });
+
+  it('drops the analysis of a game when another one is loaded', async () => {
+    const user = userEvent.setup();
+    await openGame();
+    await user.click(analyzeButton());
+
+    importPgn('1. d4 d5 *');
+    await waitFor(() => expect(progress()).not.toBeInTheDocument());
+    await requests[0].answer(20);
+
+    expect(requests).toHaveLength(1);
+    expect(analyzeButton()).toBeInTheDocument();
+  });
+
+  it('drops the finished marks and chart with the game', async () => {
+    const user = userEvent.setup();
+    await openGame();
+    await user.click(analyzeButton());
+    for (const [i, cp] of [20, 20, 20, -300].entries()) await requests[i].answer(cp);
+
+    importPgn('1. d4 d5 2. c4 *');
+
+    await waitFor(() => expect(chart()).not.toBeInTheDocument());
+    expect(screen.queryByTitle('Blunder')).not.toBeInTheDocument();
+  });
+
+  it('stops when the game is cleared', async () => {
+    const user = userEvent.setup();
+    await openGame();
+    await user.click(analyzeButton());
+
+    await user.click(screen.getByRole('button', { name: /Clear Game/ }));
+    await requests[0].answer(20);
+
+    expect(requests).toHaveLength(1);
+    expect(progress()).not.toBeInTheDocument();
+  });
+
+  it('goes on when a game that does not load is pasted', async () => {
+    const user = userEvent.setup();
+    await openGame();
+    await user.click(analyzeButton());
+
+    importPgn('1. e4 e5 2. Ke3');
+    await screen.findByText(/Failed to parse PGN/);
+    await requests[0].answer(20);
+
+    expect(progress()).toHaveAttribute('value', '1');
+  });
+
+  it('goes on while another tab is open and the moves are stepped through', async () => {
+    const user = userEvent.setup();
+    await openGame();
+    await user.click(analyzeButton());
+    await user.click(screen.getByTitle(/Previous move/));
+
+    await user.click(screen.getByRole('button', { name: 'FEN Analyzer' }));
+    for (let i = 0; i < 4; i++) await requests[i].answer(20);
+    await user.click(screen.getByRole('button', { name: 'PGN Game Explorer' }));
+
+    expect(chart()).toBeInTheDocument();
+  });
+
+  it('analyzes a Chess960 game as one, even after a standard FEN was typed', async () => {
+    const user = userEvent.setup();
+    vi.mocked(parsePgn).mockResolvedValue(CASTLING_960_PARSED);
+    await openGame(CASTLING_960_PGN);
+    await user.click(screen.getByRole('button', { name: 'FEN Analyzer' }));
+    fireEvent.change(document.querySelector('.text-input'), { target: { value: AFTER_E4 } });
+    await user.click(screen.getByRole('button', { name: 'PGN Game Explorer' }));
+
+    await user.click(analyzeButton());
+
+    expect(requests[0]).toMatchObject({ fen: CASTLING_960_PARSED.fens[0], chess960: true });
+  });
+});
+
 describe('App board editor tab', () => {
   it('opens on the current position and sends the result back for analysis', async () => {
     const user = userEvent.setup();

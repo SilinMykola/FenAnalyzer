@@ -6,7 +6,7 @@ const START_HINT = 'Start the app with ./start.sh in the project folder';
 
 // The browser's own messages for these cases ("Failed to fetch", "Server
 // error: 500") do not say what to do, so requests go through here.
-async function postJson(url, body) {
+async function postJson(url, body, signal) {
   let response;
   try {
     response = await fetch(url, {
@@ -15,6 +15,7 @@ async function postJson(url, body) {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(body),
+      signal,
     });
   } catch {
     // No answer at all: the dev server that serves this page is not running.
@@ -41,14 +42,18 @@ async function postJson(url, body) {
   return response.json();
 }
 
-export async function analyzeFen(fen, depth = 16, multipv = 3, chess960 = false) {
-  return postJson('/api/analyze', {
-    fen: fen.trim(),
-    depth: Number(depth),
-    multipv: Number(multipv),
-    // Only sent for a Chess960 game, so Stockfish plays its castling.
-    chess960: chess960 || undefined,
-  });
+export async function analyzeFen(fen, depth = 16, multipv = 3, chess960 = false, signal) {
+  return postJson(
+    '/api/analyze',
+    {
+      fen: fen.trim(),
+      depth: Number(depth),
+      multipv: Number(multipv),
+      // Only sent for a Chess960 game, so Stockfish plays its castling.
+      chess960: chess960 || undefined,
+    },
+    signal
+  );
 }
 
 /**

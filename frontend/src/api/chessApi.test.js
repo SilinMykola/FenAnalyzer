@@ -53,6 +53,15 @@ describe('analyzeFen', () => {
     expect(sentBody()).toEqual({ fen: '8/8/8/8/8/8/8/8 w - - 0 1', depth: 12, multipv: 2 });
   });
 
+  it('lets the caller abort the request', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({}));
+    const { signal } = new AbortController();
+
+    await analyzeFen('fen', 16, 1, false, signal);
+
+    expect(fetchMock.mock.calls[0][1].signal).toBe(signal);
+  });
+
   it('uses depth 16 and 3 lines by default', async () => {
     fetchMock.mockResolvedValue(jsonResponse({}));
 

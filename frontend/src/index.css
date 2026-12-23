@@ -35,6 +35,9 @@
   --row-border: rgba(255, 255, 255, 0.03);
   --row-stripe: rgba(255, 255, 255, 0.015);
   --result-white-bg: rgba(255, 255, 255, 0.1);
+  --mark-inaccuracy: #facc15;
+  --mark-mistake: #fb923c;
+  --mark-blunder: #f87171;
   --piece-white-symbol: #ffffff;
   --piece-black-symbol: #f1f5f9;
   --piece-symbol-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
@@ -75,6 +78,9 @@
   --row-border: rgba(15, 23, 42, 0.06);
   --row-stripe: rgba(15, 23, 42, 0.025);
   --result-white-bg: #f1f5f9;
+  --mark-inaccuracy: #a16207;
+  --mark-mistake: #c2410c;
+  --mark-blunder: #dc2626;
   /* Dark glyphs: the outlined ♔ reads as white and the filled ♚ as black. */
   --piece-white-symbol: #1e293b;
   --piece-black-symbol: #1e293b;
@@ -950,6 +956,108 @@ body {
   text-align: center;
 }
 
+/* ── Game Analysis ──────────────────────────────────────────────────────── */
+.game-analysis {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.game-analysis progress {
+  flex: 1;
+  min-width: 80px;
+  accent-color: var(--accent-color);
+}
+
+.game-analysis-count {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.eval-chart {
+  margin-bottom: 12px;
+}
+
+.eval-chart-title {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.eval-chart-body {
+  display: flex;
+  gap: 6px;
+}
+
+.eval-chart-scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  text-align: right;
+}
+
+.eval-chart svg {
+  flex: 1;
+  min-width: 0;
+  background: var(--surface-sunken);
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+}
+
+.eval-area {
+  fill: var(--accent-color);
+  opacity: 0.12;
+}
+
+.eval-middle {
+  stroke: var(--border-strong);
+}
+
+.eval-line {
+  fill: none;
+  stroke: var(--accent-color);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.eval-point {
+  cursor: pointer;
+}
+
+.eval-point rect {
+  fill: transparent;
+}
+
+.eval-point circle {
+  fill: var(--accent-color);
+  stroke: var(--surface-sunken);
+  stroke-width: 2;
+}
+
+.eval-cursor {
+  stroke: var(--text-muted);
+}
+
+/* Only rated moves have a visible dot, until a point is hovered or current. */
+.eval-point:not([class*='mark-'], [aria-current], :hover) circle,
+.eval-point:not([aria-current], :hover) .eval-cursor {
+  opacity: 0;
+}
+
+.eval-point[aria-current] circle {
+  r: 6px;
+  stroke: var(--text-strong);
+}
+
+.eval-point.mark-inaccuracy circle { fill: var(--mark-inaccuracy); }
+.eval-point.mark-mistake circle { fill: var(--mark-mistake); }
+.eval-point.mark-blunder circle { fill: var(--mark-blunder); }
+
 .moves-sheet {
   max-height: 300px;
   overflow-y: auto;
@@ -1054,6 +1162,16 @@ body {
   color: #fff;
   box-shadow: 0 0 0 2px rgba(2,132,199,0.35);
 }
+
+.move-mark {
+  margin-left: 2px;
+  font-weight: 700;
+}
+
+.move-mark.mark-inaccuracy { color: var(--mark-inaccuracy); }
+.move-mark.mark-mistake { color: var(--mark-mistake); }
+.move-mark.mark-blunder { color: var(--mark-blunder); }
+.move-btn.active .move-mark { color: inherit; }
 
 .move-placeholder {
   display: inline-block;

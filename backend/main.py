@@ -94,6 +94,7 @@ class LineInfo(BaseModel):
     move_san: str
     score: str
     score_cp: Optional[int] = None
+    mate: Optional[int] = None  # Moves to a forced mate; negative: Black mates
     pv_san: List[str]
     pv_uci: List[str]
     explanation: Optional[str] = None
@@ -370,6 +371,7 @@ def analyze_position(payload: AnalyzeRequest):
                 move_san=move_san,
                 score=fmt_score(line_score),
                 score_cp=cp_val,
+                mate=line_score.white().mate() if line_score else None,
                 pv_san=pv_san_list,
                 pv_uci=pv_uci_list,
                 explanation=explanation,
