@@ -242,8 +242,12 @@ export default function PgnViewer({
         <div className="game-analysis">
           {gameAnalysis.status === 'running' ? (
             <>
-              <progress value={gameAnalysis.done} max={gameAnalysis.total} />
-              <span className="game-analysis-count">
+              <progress
+                value={gameAnalysis.done}
+                max={gameAnalysis.total}
+                aria-labelledby="game-analysis-count"
+              />
+              <span id="game-analysis-count" className="game-analysis-count">
                 {t('pgn.analyzing', { done: gameAnalysis.done, total: gameAnalysis.total })}
               </span>
               <button type="button" className="btn-secondary" onClick={onCancelGameAnalysis}>
@@ -261,7 +265,7 @@ export default function PgnViewer({
             </button>
           )}
           {gameAnalysis.status === 'error' && (
-            <div className="image-error">
+            <div className="image-error" role="alert">
               ⚠️ {t('pgn.analysisFailed', { message: gameAnalysis.error })}
             </div>
           )}

@@ -399,8 +399,9 @@ describe('PgnViewer game analysis', () => {
     renderViewer({ gameAnalysis: { status: 'running', done: 2, total: 6 }, onCancelGameAnalysis });
 
     expect(screen.getByText('Position 2 of 6')).toBeInTheDocument();
-    expect(screen.getByRole('progressbar')).toHaveAttribute('value', '2');
-    expect(screen.getByRole('progressbar')).toHaveAttribute('max', '6');
+    const progress = screen.getByRole('progressbar', { name: 'Position 2 of 6' });
+    expect(progress).toHaveAttribute('value', '2');
+    expect(progress).toHaveAttribute('max', '6');
     expect(analyzeButton()).not.toBeInTheDocument();
 
     await user.click(cancelButton());
@@ -410,7 +411,7 @@ describe('PgnViewer game analysis', () => {
   it('says why the analysis stopped and offers it again', () => {
     renderViewer({ gameAnalysis: { status: 'error', error: 'Stockfish binary not found' } });
 
-    expect(screen.getByText(/Stockfish binary not found/)).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Stockfish binary not found');
     expect(analyzeButton()).toBeInTheDocument();
   });
 
